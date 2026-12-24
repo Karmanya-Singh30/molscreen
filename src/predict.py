@@ -7,7 +7,7 @@ from rdkit import DataStructs
 
 from . import domain, models as M, uncertainty as U
 from .druglike import druglike
-from .features import featurize, fingerprint
+from .features import DESC_NAMES, featurize, fingerprint
 from .standardize import standardize, canonical
 from rdkit import Chem
 
@@ -18,6 +18,9 @@ HIGH_SPREAD = 0.15  # tree-probability std above this is shown as "models disagr
 def load():
     esol = joblib.load(ART / "esol.joblib")
     tox = joblib.load(ART / "tox21.joblib")
+    for art in (esol, tox):
+        if art.get("desc_names") != DESC_NAMES:
+            raise RuntimeError("Model artifacts were trained with a different RDKit descriptor list; retrain with scripts/train_all.py")
     esol["fps"] = [fingerprint(Chem.MolFromSmiles(s)) for s in esol["smiles"]]
     tox["fps"] = [fingerprint(Chem.MolFromSmiles(s)) for s in tox["smiles"]]
     return {"esol": esol, "tox": tox}

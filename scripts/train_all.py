@@ -11,7 +11,7 @@ from rdkit import DataStructs
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from src import domain, models as M, uncertainty as U  # noqa: E402
-from src.features import fingerprint, featurize, ecfp_array, simple10  # noqa: E402
+from src.features import DESC_NAMES, fingerprint, featurize, ecfp_array, simple10  # noqa: E402
 from src.splits import scaffold_split, random_split, max_sim_to_train, scaffold_overlap  # noqa: E402
 from src.standardize import standardize, canonical  # noqa: E402
 
@@ -146,9 +146,9 @@ q_all = calibrate(np.arange(len(mols)))
 tox_all = {a: M.make_rf_clf(SEED).fit(Tb[~np.isnan(tox[a].values)], tox[a].values[~np.isnan(tox[a].values)].astype(int))
            for a in M.TOX_ASSAYS}
 joblib.dump({"rf": rf_all, "q": q_all, "smiles": [canonical(m) for m in mols],
-             "y": y, "threshold": thr_e}, ART / "esol.joblib", compress=3)
+             "y": y, "threshold": thr_e, "desc_names": DESC_NAMES}, ART / "esol.joblib", compress=3)
 joblib.dump({"models": tox_all, "smiles": [canonical(m) for m in tmols],
-             "threshold": thr_t}, ART / "tox21.joblib", compress=3)
+             "threshold": thr_t, "desc_names": DESC_NAMES}, ART / "tox21.joblib", compress=3)
 (REP / "results.json").write_text(json.dumps(res, indent=2))
 
 # ---------------- trap figure ----------------
