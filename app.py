@@ -34,10 +34,22 @@ def img(smiles, size=(220, 160)):
 st.title("MolScreen")
 st.caption("Paste a SMILES string. Get predicted solubility, 12 toxicity assays, drug-likeness flags, "
            "the nearest training molecules, and a warning when the molecule is unlike anything the models saw.")
-tab_p, tab_e, tab_v, tab_m = st.tabs(["Predict", "Evidence", "Evaluation", "Model Card"])
+tab_p, tab_b, tab_e, tab_v, tab_m = st.tabs(["Predict", "Batch", "Evidence", "Evaluation", "Model Card"])
 
 EXAMPLES = {"Aspirin": "CC(=O)Oc1ccccc1C(=O)O", "Caffeine": "Cn1cnc2c1c(=O)n(C)c(=O)n2C",
             "Ibuprofen": "CC(C)Cc1ccc(cc1)C(C)C(=O)O", "Cholesterol": "CC(C)CCCC(C)C1CCC2C1(CCC3C2CC=C4C3(CCC(C4)O)C)C"}
+# More examples, spanning very soluble to nearly insoluble, and benign to Tox21-active.
+MORE_EXAMPLES = {
+    "Ethanol (very soluble)": "CCO", "Glucose (very soluble)": "OCC1OC(O)C(O)C(O)C1O",
+    "Paracetamol": "CC(=O)Nc1ccc(O)cc1", "Nicotine": "CN1CCCC1c1cccnc1",
+    "Naproxen": "COc1ccc2cc(C(C)C(=O)O)ccc2c1", "Diazepam": "CN1C(=O)CN=C(c2ccccc2)c2cc(Cl)ccc21",
+    "Atenolol": "CC(C)NCC(O)COc1ccc(CC(N)=O)cc1", "Warfarin": "CC(=O)CC(c1ccccc1)c1c(O)c2ccccc2oc1=O",
+    "Benzene": "c1ccccc1", "Naphthalene (poorly soluble)": "c1ccc2ccccc2c1",
+    "Anthracene (poorly soluble)": "c1ccc2cc3ccccc3cc2c1", "Benzo[a]pyrene (toxic, insoluble)": "c1ccc2c(c1)cc1ccc3cccc4ccc2c1c34",
+    "DDT (insoluble, toxic)": "ClC(Cl)(Cl)C(c1ccc(Cl)cc1)c1ccc(Cl)cc1", "Bisphenol A (estrogenic)": "CC(C)(c1ccc(O)cc1)c1ccc(O)cc1",
+    "Tamoxifen": "CCC(=C(c1ccccc1)c1ccc(OCCN(C)C)cc1)c1ccccc1", "Testosterone": "CC12CCC3C(CCC4=CC(=O)CCC34C)C1CCC2O",
+    "Triclosan": "Oc1cc(Cl)ccc1Oc1ccc(Cl)cc1Cl", "Imatinib (large, outside domain)": "Cc1ccc(NC(=O)c2ccc(CN3CCN(C)CC3)cc2)cc1Nc1nccc(-c2cccnc2)n1",
+}
 if "smiles" not in st.session_state:
     st.session_state.smiles = "CC(=O)Oc1ccccc1C(=O)O"
 
@@ -46,6 +58,10 @@ with tab_p:
     for c, (name, smi) in zip(cols, EXAMPLES.items()):
         if c.button(name, width="stretch"):
             st.session_state.smiles = smi
+    more = st.selectbox("More examples", ["Choose an example..."] + list(MORE_EXAMPLES), key="more_ex")
+    if more in MORE_EXAMPLES and st.session_state.get("_last_more") != more:
+        st.session_state.smiles = MORE_EXAMPLES[more]
+    st.session_state["_last_more"] = more
     st.text_input("SMILES", key="smiles", help="e.g. CCO for ethanol")
     out = None
     if not st.session_state.smiles.strip():
@@ -88,6 +104,47 @@ with tab_p:
         rows = [{"Rule": k, "Value": v, "Pass": "yes" if ok else "NO"} for k, (ok, v) in {**d["lipinski"], **d["veber"]}.items()]
         st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
         st.write(f"Lipinski violations: **{d['lipinski_violations']}** · Veber: **{'pass' if d['veber_pass'] else 'fail'}**")
+
+with tab_b:
+    st.write("Score many molecules at once: paste one SMILES per line, or upload a CSV with a `smiles` column (max 200).")
+    txt = st.text_area("SMILES, one per line", height=130, key="batch_txt")
+    up = st.file_uploader("or a CSV file", type="csv")
+    smis = [x.strip() for x in txt.splitlines() if x.strip()]
+    if up is not None:
+        try:
+            dfu = pd.read_csv(up)
+            col = next((c for c in dfu.columns if c.lower() in ("smiles", "smile", "canonical_smiles")), None)
+            if col is None:
+                st.error("The CSV needs a column named smiles.")
+            else:
+                smis += [str(x).strip() for x in dfu[col].dropna()]
+        except Exception:
+            st.error("Could not read that file as a CSV.")
+    if len(smis) > 200:
+        st.warning(f"Only the first 200 of {len(smis)} molecules are scored.")
+        smis = smis[:200]
+    if smis:
+        b = bundle()
+        rows = []
+        for sm in smis:
+            try:
+                o = cached_predict(sm, b)
+            except Exception:
+                o = {"error": "failed"}
+            if "error" in o:
+                rows.append({"SMILES": sm[:60], "Status": o["error"]})
+                continue
+            hot = [t["assay"] for t in o["tox"] if t["prob"] >= 0.5]
+            dl = o["druglike"]
+            rows.append({"SMILES": sm[:60], "Status": "outside domain" if o["esol_outside"] else "ok",
+                         "logS": round(o["logS"], 2), "90% low": round(o["logS_lo"], 2), "90% high": round(o["logS_hi"], 2),
+                         "Solubility": o["solubility_class"], "Tox21 assays P>=0.5": len(hot),
+                         "Highest tox P": round(max(t["prob"] for t in o["tox"]), 2),
+                         "Lipinski violations": dl["lipinski_violations"], "Veber": "pass" if dl["veber_pass"] else "fail"})
+        res = pd.DataFrame(rows)
+        st.dataframe(res, hide_index=True, width="stretch")
+        st.download_button("Download results (CSV)", res.to_csv(index=False).encode(), "molscreen_batch.csv", "text/csv")
+        st.caption("P>=0.5 uses a class-balanced forest, so it ranks molecules but is not a calibrated risk.")
 
 with tab_e:
     out = st.session_state.get("out")
