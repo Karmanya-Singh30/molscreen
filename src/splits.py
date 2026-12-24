@@ -15,22 +15,16 @@ def scaffold(mol):
 
 
 def scaffold_split(mols, test_frac=0.2, seed=0):
-    """Whole scaffold groups go to one side. Largest groups fill train; the rest, shuffled, is test."""
+    """Standard deterministic scaffold split: biggest scaffold groups fill train first, so the
+    test set is the rarest scaffolds (hardest, most honest). `seed` is kept for API symmetry."""
     groups = defaultdict(list)
     for i, m in enumerate(mols):
         groups[scaffold(m)].append(i)
     sets = sorted(groups.values(), key=lambda g: (-len(g), g[0]))
-    n = len(mols)
-    n_test = int(round(test_frac * n))
-    big = [g for g in sets if len(g) > n_test / 2]
-    small = [g for g in sets if len(g) <= n_test / 2]
-    rng = np.random.RandomState(seed)
-    rng.shuffle(small)
+    n_train = int(round((1 - test_frac) * len(mols)))
     train, test = [], []
-    for g in big:
-        train += g
-    for g in small:
-        (test if len(test) < n_test else train).extend(g)
+    for g in sets:
+        (train if len(train) + len(g) <= n_train else test).extend(g)
     return np.array(sorted(train)), np.array(sorted(test))
 
 
