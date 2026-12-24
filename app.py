@@ -82,6 +82,8 @@ with tab_p:
         c2.write(f"90% interval **{out['logS_lo']:.2f} to {out['logS_hi']:.2f}** · {out['solubility_class']}")
         for warning in out.get("warnings", []):
             st.warning(warning)
+        if out["esol_similarity"] >= 0.999:
+            st.info("This molecule is in the training data, so the prediction is not out-of-sample.")
         if out["esol_outside"]:
             st.warning(f"Outside the applicability domain: the closest training molecule has Tanimoto "
                        f"{out['esol_similarity']:.2f} (flag below {out['esol_threshold']:.2f}). "
@@ -126,21 +128,22 @@ with tab_b:
     if smis:
         b = bundle()
         rows = []
-        for sm in smis:
-            try:
-                o = cached_predict(sm, b)
-            except Exception:
-                o = {"error": "failed"}
-            if "error" in o:
-                rows.append({"SMILES": sm, "Status": o["error"]})
-                continue
-            hot = [t["assay"] for t in o["tox"] if t["prob"] >= 0.5]
-            dl = o["druglike"]
-            rows.append({"SMILES": sm, "Status": "outside domain" if o["esol_outside"] else "ok",
-                         "logS": round(o["logS"], 2), "90% low": round(o["logS_lo"], 2), "90% high": round(o["logS_hi"], 2),
-                         "Solubility": o["solubility_class"], "Tox21 assays P>=0.5": len(hot),
-                         "Highest tox P": round(max(t["prob"] for t in o["tox"]), 2),
-                         "Lipinski violations": dl["lipinski_violations"], "Veber": "pass" if dl["veber_pass"] else "fail"})
+        with st.spinner("Scoring molecules..."):
+            for sm in smis:
+                try:
+                    o = cached_predict(sm, b)
+                except Exception:
+                    o = {"error": "failed"}
+                if "error" in o:
+                    rows.append({"SMILES": sm, "Status": o["error"]})
+                    continue
+                hot = [t["assay"] for t in o["tox"] if t["prob"] >= 0.5]
+                dl = o["druglike"]
+                rows.append({"SMILES": sm, "Status": "outside domain" if o["esol_outside"] else "ok",
+                             "logS": round(o["logS"], 2), "90% low": round(o["logS_lo"], 2), "90% high": round(o["logS_hi"], 2),
+                             "Solubility": o["solubility_class"], "Tox21 assays P>=0.5": len(hot),
+                             "Highest tox P": round(max(t["prob"] for t in o["tox"]), 2),
+                             "Lipinski violations": dl["lipinski_violations"], "Veber": "pass" if dl["veber_pass"] else "fail"})
         res = pd.DataFrame(rows)
         st.dataframe(res, hide_index=True, width="stretch")
         st.download_button("Download results (CSV)", res.to_csv(index=False).encode(), "molscreen_batch.csv", "text/csv")
