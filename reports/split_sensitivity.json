@@ -1,0 +1,17 @@
+{
+  "seed": 0,
+  "n_acyclic_total": 317,
+  "train_mean_logS_standard": -2.862340354767184,
+  "standard_scaffold": {
+    "n_test": 226,
+    "n_acyclic_test": 0,
+    "test_mean_logS": -3.7994867256637166,
+    "rmse": 0.9206643895612973
+  },
+  "ring_scaffold_plus_random_acyclic": {
+    "n_test": 225,
+    "n_acyclic_test": 63,
+    "test_mean_logS": -3.421306666666667,
+    "rmse": 0.8156334167631549
+  }
+}
