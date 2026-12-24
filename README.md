@@ -1,0 +1,69 @@
+# MolScreen
+
+Paste a SMILES string, get: predicted aqueous solubility with a calibrated interval, 12 Tox21 assay probabilities with a "model disagreement" flag, Lipinski + Veber checks, the 3 nearest training molecules, and a warning when the molecule is unlike the training data. Built for Nexora AI Lab Round 1, problem B2.
+
+**Live app:** _URL added after deployment_ · Model Card is the last tab in the app.
+
+## Run it (3 commands)
+
+```
+pip install -r requirements.txt
+python scripts/download_data.py && python scripts/train_all.py
+streamlit run app.py
+```
+
+Data (ESOL/Delaney 1,128 molecules; Tox21 7,831 molecules) is downloaded at setup with SHA-256 checks and is not committed. Trained models (~18 MB) are committed so the app starts without retraining. Tests: `pytest tests`.
+
+## The trap, and how it was avoided
+
+A random train/test split puts near-copies of test molecules in training, which inflates every score. Here **84% of random-split test molecules share a Murcko scaffold with training** (0% on the scaffold split), and the median nearest-neighbour Tanimoto is 0.56 (random) vs 0.37 (scaffold). All reported numbers use the scaffold split; `reports/trap.png` shows the gap. Also guarded against:
+
+- ESOL file ships Delaney's own *prediction* column. It is a baseline only, never a feature.
+- Tox21 has many missing labels. They are masked per assay, never filled with 0.
+- One shared scaffold split across all 12 assays; classifier scores use `predict_proba[:,1]`.
+
+## Results (scaffold hold-out, seed 0)
+
+**Solubility (ESOL), 902 train / 226 test**
+
+| Model | RMSE (log mol/L) | R2 |
+|---|---|---|
+| Random forest, ECFP4 + RDKit descriptors | **0.92** | **0.80** |
+| Baseline: Ridge on 10 descriptors | 1.27 | 0.61 |
+| Baseline: Delaney's ESOL equation | 1.12 | 0.70 |
+| Baseline: train mean | 2.24 | -0.21 |
+| _Same forest, random split (inflated)_ | _0.70_ | _0.90_ |
+
+Ablation (scaffold): ECFP only R2 0.31, descriptors only 0.79, both 0.80. Descriptors do almost all the work.
+
+**Tox21, mean over 12 assays, 6,258 train / 1,564 test**
+
+| Model | ROC-AUC | PR-AUC |
+|---|---|---|
+| Random forest (100 trees, balanced) | **0.78** | **0.40** |
+| Baseline: kNN, Tanimoto-weighted, k=20 | 0.72 | 0.33 |
+| Baseline: logistic regression, ECFP 1024 | 0.71 | 0.28 |
+| Baseline: prevalence | 0.50 | 0.11 |
+
+Per-assay numbers are in the app's Evaluation tab and `reports/results.json`. Mean positive rate is 0.10, so PR-AUC 0.40 is a real but modest signal.
+
+**Uncertainty check.** Nominal 90% intervals cover 94% of scaffold-test molecules (88% from raw tree spread alone); mean half-width 1.8 log units. They are conservative and wide.
+
+## What failed
+
+- **First conformal calibration undercovered.** Calibrating on out-of-bag residuals gave only 86% coverage for a nominal 90% on the scaffold test set (OOB residuals look like random-split residuals, so they are too optimistic). Fixed by calibrating on a scaffold-held-out slice of the training data; the price is wider intervals.
+- **The applicability-domain "error cliff" did not appear.** I expected error to jump below some similarity. On the scaffold test set no similarity bin exceeded 1.5x the overall error, for either dataset. The shipped thresholds (0.38 solubility, 0.41 toxicity) are therefore the 10th percentile of how similar training molecules are to each other: a heuristic, stated as such in the Model Card.
+- **Fingerprints alone are weak for solubility** (R2 0.31 scaffold); solubility is driven by size, logP and polarity.
+- **Scaffold-split numbers move with split details.** An earlier variant that shuffled small scaffold groups gave RMSE 0.89 / R2 0.80; the deterministic split used here gives 0.92. Differences of that size are noise from a 226-molecule test set.
+- **Tox21 probabilities are not calibrated** (balanced class weights); use them to rank, not as risk percentages. Disagreement is spread across trees of one forest, not independent models.
+- Single seed, no confidence intervals on the test metrics.
+
+## AI-use disclosure
+
+Claude (Anthropic) was used throughout: planning, writing the code in `src/`, `scripts/` and `app.py`, writing tests, and drafting this README. A free open-weights coding model was tried for the data download script; its output was rejected and rewritten. I ran the pipeline, checked the numbers above against `reports/results.json`, and reviewed the code and claims. Design choices (scaffold split, baselines, what counts as a failure) were checked against the red-flag list: R2 above 0.92, Tox21 AUC above 0.90, PR-AUC below prevalence, scaffold overlap, interval undercoverage. None triggered.
+
+## Layout
+
+`src/` standardize, features, splits, models, uncertainty, domain, druglike, predict · `scripts/` download + train/eval · `app.py` Streamlit UI · `reports/` results.json, trap.png · `artifacts/` trained models · `tests/`.
+
+Research demo, not for medical or regulatory decisions.
