@@ -10,13 +10,13 @@ st.set_page_config(page_title="MolScreen", page_icon="🧪", layout="centered")
 
 
 @st.cache_resource(show_spinner="Loading models (first visit only)...")
-def bundle():
+def bundle(model_version="esol-ensemble-1"):  # bump to drop a stale cached bundle after a redeploy
     from src.predict import load
     return load()
 
 
 @st.cache_data(show_spinner=False)
-def cached_predict(smiles, _bundle):
+def cached_predict(smiles, _bundle, model_version="esol-ensemble-1"):
     from src.predict import predict
     return predict(smiles, _bundle)
 
