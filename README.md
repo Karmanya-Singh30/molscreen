@@ -2,7 +2,7 @@
 
 Paste a SMILES string, get: predicted aqueous solubility with a calibrated interval, 12 Tox21 assay probabilities with a "model disagreement" flag, Lipinski + Veber checks, the 3 nearest training molecules, and a warning when the molecule is unlike the training data. Built for Nexora AI Lab Round 1, problem B2.
 
-**Live app:** _URL added after deployment_ · Model Card is the last tab in the app.
+**Live app:** https://molscreen-nexora.streamlit.app · Model Card is the last tab in the app.
 
 ## Run it (3 commands)
 
