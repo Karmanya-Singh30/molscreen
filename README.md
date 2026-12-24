@@ -47,7 +47,7 @@ Ablation (scaffold): ECFP only R2 0.31, descriptors only 0.79, both 0.80. Descri
 | Baseline: logistic regression, ECFP 1024 | 0.71 | 0.28 |
 | Baseline: prevalence | 0.50 | 0.11 |
 
-Per-assay numbers are in the app's Evaluation tab and `reports/results.json`. Mean positive rate is 0.10, so PR-AUC 0.40 is a real but modest signal.
+Per-assay numbers are in the app's Evaluation tab and `reports/results.json`. Bootstrap 95% CI over test molecules (`scripts/cv_tox21.py`, `reports/tox21_ci.json`): mean ROC-AUC 0.78 (0.76 to 0.80), mean PR-AUC 0.40 (0.37 to 0.44). The baselines were not bootstrapped, so the gap to them is not a paired test. Mean positive rate is 0.10, so PR-AUC 0.40 is a real but modest signal.
 
 **Uncertainty check.** Nominal 90% intervals cover 94% of scaffold-test molecules (88% from raw tree spread alone); mean half-width 1.8 log units. They are conservative and wide.
 
@@ -62,7 +62,7 @@ Per-assay numbers are in the app's Evaluation tab and `reports/results.json`. Me
 - **Deployed model differs from the evaluated one:** metrics come from models trained on the scaffold-train split; the app ships the same recipe refit on all molecules (more data, no held-out score of its own). Neighbours shown are drawn from all dataset molecules.
 - Descriptor values that RDKit cannot compute are set to 0 and clipped at ±1e6 (features only, not labels).
 - Domain thresholds are the leave-one-out fallback; the test-set error-jump search never triggered, so no threshold was tuned on test data.
-- Single seed for the headline split; the only uncertainty estimates are the bootstrap CI and 5-fold CV for ESOL RMSE (not for Tox21).
+- Single seed for the headline split; uncertainty estimates are the bootstrap CIs (ESOL RMSE, Tox21 mean AUC) and 5-fold CV for ESOL RMSE only; no multi-seed or Tox21 CV.
 - Input warnings (dropped salt fragments, molecules larger than any training molecule, elements not seen in training, single atoms) are shown separately from the Tanimoto domain flag; the last-resort checks are heuristic and do not cover all inorganic compounds (e.g. SF6 passes).
 
 ## AI-use disclosure
