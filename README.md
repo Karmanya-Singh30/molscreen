@@ -4,6 +4,11 @@ Paste a SMILES string, get: predicted aqueous solubility with a calibrated inter
 
 **Live app:** https://molscreen-nexora.streamlit.app · Model Card is the last tab in the app.
 
+**In one minute**
+- **Trap:** random splits leak scaffolds (84% of test molecules share one with training). Everything here is scored on a Murcko-scaffold hold-out.
+- **Result:** solubility RMSE 0.86 log units (forest + 5 small graph networks, mean) vs 1.12 for Delaney's own equation; Tox21 mean ROC-AUC 0.78 vs 0.72 for the best baseline.
+- **Caveats up front:** the ensemble variant was picked after seeing test scores, and its gain over the forest alone (0.92) is inside the bootstrap CI. Details in [What failed](#what-failed).
+
 ## Run it (3 commands)
 
 ```
@@ -12,7 +17,16 @@ python scripts/download_data.py && python scripts/train_all.py
 streamlit run app.py
 ```
 
-Data (ESOL/Delaney 1,128 molecules; Tox21 7,831 rows, 7,822 kept after standardization) is downloaded at setup with SHA-256 checks and is not committed. Trained models (~18 MB) are committed so the app starts without retraining. Tests: `pytest tests`.
+Data (ESOL/Delaney 1,128 molecules; Tox21 7,831 rows, 7,822 kept after standardization) is downloaded at setup with SHA-256 checks and is not committed. Trained models (~22 MB) are committed so the app starts without retraining. Tests: `pytest tests`.
+
+**Rebuilding the shipped solubility ensemble** (optional; needs torch, which the app itself does not):
+
+```
+pip install -r requirements-gnn.txt
+python scripts/train_gnn.py     # run after train_all.py; it edits artifacts/esol.joblib
+```
+
+Re-running `train_all.py` alone resets solubility to the forest-only model until `train_gnn.py` is run again.
 
 ## The trap, and how it was avoided
 
@@ -59,7 +73,11 @@ Per-assay numbers are in the app's Evaluation tab and `reports/results.json`. Bo
 - **Fingerprints alone are weak for solubility** (R2 0.31 scaffold); solubility is driven by size, logP and polarity.
 - **Scaffold-split numbers move with split details.** An earlier variant that shuffled small scaffold groups gave RMSE 0.89 / R2 0.80; the deterministic split used here gives 0.92. Differences of that size are noise from a 226-molecule test set.
 - **The standard scaffold split leaves acyclic molecules out of the test set.** Acyclic molecules share one empty scaffold, the biggest group, so all 317 land in train and none of the 226 test molecules is acyclic (test mean logS -3.80 vs -2.86 in train). `scripts/split_sensitivity.py` (`reports/split_sensitivity.json`) re-splits ring scaffolds by scaffold and acyclic molecules at random: RMSE 0.82 instead of 0.92, 63 acyclic test molecules. So 0.92 is the harder, more pessimistic number, and I kept it as the headline because it is the standard recipe and I did not choose it after seeing the alternative.
-- **A graph network alone lost to the forest; the average of the two is what ships for solubility.** `scripts/gnn_esol.py` (pure-torch edge-aware message passing, descriptors in the readout, `requirements-gnn.txt`), same scaffold split, epochs picked on an inner split of train only, 5 seeds. Test RMSE: graph only 1.07 (sd 0.04), graph + descriptors 0.99 (sd 0.02), forest 0.92, forest + graph/descriptor ensemble 0.84 in the experiment. I chose that averaging after looking at four variants on the test set, so the gain is optimistic and the 0.92 vs 0.86 gap is inside the forest's bootstrap CI. `scripts/train_gnn.py` retrained it for deployment (fresh run, 0.859 / R2 0.822 on the 226 test molecules; the 0.84 to 0.86 difference is run-to-run variation I did not chase), recalibrated the conformal factor, exported weights to `artifacts/gnn.npz` and checked the numpy forward pass against torch (max abs difference 1e-6 on all 1,128 molecules). The app runs the networks in numpy (`src/gnn.py`), so `requirements.txt` has no torch; only retraining needs `requirements-gnn.txt`. Cross-validation (`reports/cv.json`) and the Tox21 CI are for the forest alone; I did not rerun the ensemble in CV. The applicability-domain threshold was not recomputed for the ensemble.
+- **A graph network alone lost to the forest; the average of the two is what ships for solubility.** `scripts/gnn_esol.py`: pure-torch edge-aware message passing, descriptors in the readout, same scaffold split, epochs picked on an inner split of train only, 5 seeds. Test RMSE: graph only 1.07 (sd 0.04), graph + descriptors 0.99 (sd 0.02), forest 0.92, forest + graph/descriptor mean 0.84 in the experiment.
+  - **Optimistic:** I chose that averaging after looking at four variants on the test set, so the gain is inflated and the 0.92 vs 0.86 gap is inside the forest's bootstrap CI.
+  - **Deployment retrain** (`scripts/train_gnn.py`): fresh run gave 0.859 / R2 0.822 on the 226 test molecules (the 0.84 vs 0.86 difference is run-to-run variation I did not chase). It also recalibrated the conformal factor and exported weights to `artifacts/gnn.npz`.
+  - **Numpy inference:** the app runs the networks in numpy (`src/gnn.py`), checked against torch (max abs difference 1e-6 on all 1,128 molecules), so `requirements.txt` has no torch.
+  - **Not redone for the ensemble:** cross-validation (`reports/cv.json`), the Tox21 CI and the applicability-domain threshold are forest-only.
 - **Hyperparameter tuning did not pay.** Tuned on train only (scaffold-grouped inner CV; `scripts/tune_esol.py`, `scripts/tune_tox21.py`). ESOL `max_features=0.6` gave inner-CV RMSE 0.775 vs 0.784 and test 0.907 vs 0.921; Tox21 300 trees gave inner mean AUC 0.785 vs 0.781. Both gains are inside the bootstrap CIs, so the shipped models stay at the simple settings and the headline numbers were not tuned on test.
 - **Tox21 probabilities are not calibrated** (balanced class weights); use them to rank, not as risk percentages. Disagreement is spread across trees of one forest, not independent models.
 - **Deployed model differs from the evaluated one:** metrics come from models trained on the scaffold-train split; the app ships the same recipe refit on all molecules (more data, no held-out score of its own). Neighbours shown are drawn from all dataset molecules.
@@ -74,6 +92,6 @@ Claude (Anthropic) was used throughout: planning, writing the code in `src/`, `s
 
 ## Layout
 
-`src/` standardize, features, splits, models, uncertainty, domain, druglike, predict · `scripts/` download + train/eval · `app.py` Streamlit UI · `reports/` results.json, trap.png · `artifacts/` trained models · `tests/`.
+`src/` standardize, features, splits, models, gnn (numpy inference), uncertainty, domain, druglike, predict · `scripts/` download, train (`train_all.py`, `train_gnn.py`), evaluation (CV, bootstrap CI, split sensitivity, tuning, GNN experiment) · `app.py` Streamlit UI · `reports/` JSON results + trap.png · `artifacts/` trained models (`esol.joblib`, `tox21.joblib`, `gnn.npz`) · `tests/` (17).
 
 Research demo, not for medical or regulatory decisions.
