@@ -60,6 +60,7 @@ Per-assay numbers are in the app's Evaluation tab and `reports/results.json`. Me
 - Descriptor values that RDKit cannot compute are set to 0 and clipped at ±1e6 (features only, not labels).
 - Domain thresholds are the leave-one-out fallback; the test-set error-jump search never triggered, so no threshold was tuned on test data.
 - Single seed, no confidence intervals on the test metrics.
+- Input warnings (dropped salt fragments, molecules larger than any training molecule, elements not seen in training, single atoms) are shown separately from the Tanimoto domain flag; the last-resort checks are heuristic and do not cover all inorganic compounds (e.g. SF6 passes).
 
 ## AI-use disclosure
 

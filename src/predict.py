@@ -60,7 +60,6 @@ def predict(smiles, bundle):
         extrapolating = True
     if h < 3:
         warnings.append("Very small molecule or single atom; the models were trained on drug-like organics.")
-        extrapolating = True
     out = {"smiles": canonical(mol), "mol": mol,
             "logS": float(mu[0]), "logS_lo": float(lo[0]), "logS_hi": float(hi[0]),
             "solubility_class": "soluble" if mu[0] > -2 else "moderately soluble" if mu[0] > -4 else "poorly soluble",

@@ -51,8 +51,9 @@ with tab_p:
     if not st.session_state.smiles.strip():
         st.info("Enter a SMILES string above, or pick an example.")
     else:
+        b = bundle()
         try:
-            out = cached_predict(st.session_state.smiles, bundle())
+            out = cached_predict(st.session_state.smiles, b)
         except Exception:
             st.error("Something went wrong analysing this molecule. Try a simpler SMILES.")
     st.session_state.out = out

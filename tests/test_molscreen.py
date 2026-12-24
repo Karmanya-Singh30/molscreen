@@ -58,10 +58,7 @@ def test_conformal_factor_scales_with_error():
 @pytest.fixture(scope="module")
 def bundle():
     from src import predict
-    try:
-        return predict.load()
-    except Exception as ex:
-        pytest.skip(f"artifacts unloadable: {ex}")
+    return predict.load()
 
 
 def _warn(bundle, smi):
@@ -95,4 +92,3 @@ def test_warning_unseen_element(bundle):
 def test_warning_tiny(bundle):
     r = _warn(bundle, "CO")
     assert any("Very small molecule" in w for w in r["warnings"])
-    assert r["esol_outside"] and r["tox_outside"]
