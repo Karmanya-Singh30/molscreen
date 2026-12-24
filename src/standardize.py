@@ -27,5 +27,10 @@ def standardize(smiles):
     return mol, None
 
 
+def fragment_count(smiles):
+    mol = Chem.MolFromSmiles(smiles) if isinstance(smiles, str) else None
+    return len(Chem.GetMolFrags(mol)) if mol is not None else 0
+
+
 def canonical(mol):
     return Chem.MolToSmiles(mol)

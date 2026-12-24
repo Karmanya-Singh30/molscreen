@@ -53,3 +53,46 @@ def test_conformal_factor_scales_with_error():
     q1 = conformal_factor(y, y + 0.5, np.ones(200))
     q2 = conformal_factor(y, y + 1.0, np.ones(200))
     assert q2 > q1 > 0
+
+
+@pytest.fixture(scope="module")
+def bundle():
+    from src import predict
+    try:
+        return predict.load()
+    except Exception as ex:
+        pytest.skip(f"artifacts unloadable: {ex}")
+
+
+def _warn(bundle, smi):
+    from src.predict import predict
+    return predict(smi, bundle)
+
+
+def test_warning_drug_like_has_none(bundle):
+    for smi in ["CC(=O)Oc1ccccc1C(=O)O", "Cn1cnc2c1c(=O)n(C)c(=O)n2C", "CC(C)Cc1ccc(cc1)C(C)C(=O)O"]:
+        assert _warn(bundle, smi)["warnings"] == []
+
+
+def test_warning_fragments(bundle):
+    r = _warn(bundle, "CC(=O)Oc1ccccc1C(=O)O.[Na+].[Cl-]")
+    assert any("3 fragments" in w for w in r["warnings"])
+
+
+def test_warning_too_large(bundle):
+    r = _warn(bundle, "C" * (bundle["esol"]["max_heavy"] + 1))
+    assert any("heavy atoms, more than any training" in w for w in r["warnings"])
+    assert r["esol_outside"] and r["tox_outside"]
+
+
+def test_warning_unseen_element(bundle):
+    unseen = next(s for s in ["[Pt]", "[Au]", "[Se]", "[Hg]", "[As]"] if s.strip("[]") not in bundle["esol"]["elements"])
+    r = _warn(bundle, f"CC{unseen}CC")
+    assert any("not seen in training" in w for w in r["warnings"])
+    assert r["esol_outside"] and r["tox_outside"]
+
+
+def test_warning_tiny(bundle):
+    r = _warn(bundle, "CO")
+    assert any("Very small molecule" in w for w in r["warnings"])
+    assert r["esol_outside"] and r["tox_outside"]
