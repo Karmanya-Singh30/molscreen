@@ -16,7 +16,7 @@ def scaffold(mol):
 
 def scaffold_split(mols, test_frac=0.2, seed=0):
     """Standard deterministic scaffold split: biggest scaffold groups fill train first, so the
-    test set is the rarest scaffolds (hardest, most honest). `seed` is kept for API symmetry."""
+    greedy first-fit: big scaffold groups fill train first, leftovers (mostly rare scaffolds) go to test. `seed` is kept for API symmetry."""
     groups = defaultdict(list)
     for i, m in enumerate(mols):
         groups[scaffold(m)].append(i)

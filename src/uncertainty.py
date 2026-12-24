@@ -1,4 +1,4 @@
-"""Split-conformal scaling of the forest's per-tree spread, calibrated on out-of-bag residuals."""
+"""Split-conformal scaling of the forest's per-tree spread, calibrated on a scaffold-held-out slice of the training data."""
 import numpy as np
 
 

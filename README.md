@@ -12,7 +12,7 @@ python scripts/download_data.py && python scripts/train_all.py
 streamlit run app.py
 ```
 
-Data (ESOL/Delaney 1,128 molecules; Tox21 7,831 molecules) is downloaded at setup with SHA-256 checks and is not committed. Trained models (~18 MB) are committed so the app starts without retraining. Tests: `pytest tests`.
+Data (ESOL/Delaney 1,128 molecules; Tox21 7,831 rows, 7,822 kept after standardization) is downloaded at setup with SHA-256 checks and is not committed. Trained models (~18 MB) are committed so the app starts without retraining. Tests: `pytest tests`.
 
 ## The trap, and how it was avoided
 
@@ -56,6 +56,9 @@ Per-assay numbers are in the app's Evaluation tab and `reports/results.json`. Me
 - **Fingerprints alone are weak for solubility** (R2 0.31 scaffold); solubility is driven by size, logP and polarity.
 - **Scaffold-split numbers move with split details.** An earlier variant that shuffled small scaffold groups gave RMSE 0.89 / R2 0.80; the deterministic split used here gives 0.92. Differences of that size are noise from a 226-molecule test set.
 - **Tox21 probabilities are not calibrated** (balanced class weights); use them to rank, not as risk percentages. Disagreement is spread across trees of one forest, not independent models.
+- **Deployed model differs from the evaluated one:** metrics come from models trained on the scaffold-train split; the app ships the same recipe refit on all molecules (more data, no held-out score of its own). Neighbours shown are drawn from all dataset molecules.
+- Descriptor values that RDKit cannot compute are set to 0 and clipped at ±1e6 (features only, not labels).
+- Domain thresholds are the leave-one-out fallback; the test-set error-jump search never triggered, so no threshold was tuned on test data.
 - Single seed, no confidence intervals on the test metrics.
 
 ## AI-use disclosure

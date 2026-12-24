@@ -83,7 +83,7 @@ with tab_e:
     if not out or "error" in out:
         st.info("Run a valid prediction on the Predict tab first.")
     else:
-        st.write("The three most similar molecules in the ESOL training data, with their measured solubility.")
+        st.write("The three most similar molecules in the ESOL dataset (all 1,128 molecules, including those used for testing), with their measured solubility.")
         cols = st.columns(3)
         for c, n in zip(cols, out["neighbours"]):
             c.image(img(n["smiles"]))
@@ -108,7 +108,7 @@ with tab_v:
     rows = [{"Model": "Random forest", "ROC-AUC": m["rf"]["roc_auc"], "PR-AUC": m["rf"]["pr_auc"]}]
     rows += [{"Model": f"Baseline: {k}", "ROC-AUC": v["roc_auc"], "PR-AUC": v["pr_auc"]} for k, v in m["baselines"].items()]
     st.dataframe(pd.DataFrame(rows).round(3), hide_index=True, width="stretch")
-    st.caption(f"Mean assay prevalence {m['prevalence_pr_auc']:.3f}: that is the PR-AUC a coin-flip ranking gets.")
+    st.caption(f"Mean positive rate {m['prevalence_pr_auc']:.3f}: roughly the PR-AUC a no-skill ranking gets.")
     st.dataframe(pd.DataFrame([{"Assay": a, "n test": v["rf"]["n"], "Prevalence": v["rf"]["prevalence"],
                                 "ROC-AUC": v["rf"]["roc_auc"], "PR-AUC": v["rf"]["pr_auc"]} for a, v in t["assays"].items()]).round(3),
                  hide_index=True, width="stretch")
@@ -127,7 +127,9 @@ with tab_m:
 
 **Models.** Random forests on ECFP4 (2048 bits) plus RDKit 2D descriptors. Solubility: 300-tree regressor. Toxicity: one 100-tree classifier per assay, balanced class weights.
 
-**The trap.** A random split lets near-copies of test molecules sit in training and inflates every score. Evaluation uses a Murcko-scaffold split instead (largest scaffold groups to train, rarest to test). The ESOL file also ships Delaney's own *prediction* column; it is never used as a feature, only as a baseline.
+**Which model is live?** Reported metrics are from models trained on the scaffold-train split only. The deployed models use the same recipe refit on all molecules, so they have no held-out score of their own.
+
+**The trap.** A random split lets near-copies of test molecules sit in training and inflates every score. Evaluation uses a Murcko-scaffold split instead (largest scaffold groups fill train first, leftover rarer scaffolds go to test). The ESOL file also ships Delaney's own *prediction* column; it is never used as a feature, only as a baseline.
 
 **Uncertainty.** Spread of the individual trees, scaled by a conformal factor calibrated on a scaffold-held-out slice of the training data. The same spread is shown as "model disagreement" for toxicity. It is one forest, not an ensemble of independently trained models.
 

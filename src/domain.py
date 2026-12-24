@@ -1,4 +1,4 @@
-"""Applicability domain: nearest-training-neighbour Tanimoto, with a threshold taken from where error blows up."""
+"""Applicability domain: nearest-training-neighbour Tanimoto, with a threshold from an error jump if one exists, else the 10th percentile of leave-one-out similarity (the fallback is what ships)."""
 import numpy as np
 from rdkit import DataStructs
 

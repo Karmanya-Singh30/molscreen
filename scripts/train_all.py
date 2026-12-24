@@ -64,7 +64,7 @@ res["esol"]["ablation_scaffold"] = {
     "Descriptors only": M.reg_metrics(y[te], M.make_rf_reg(SEED).fit(Xd[tr], y[tr]).predict(Xd[te])),
     "Both": res["esol"]["rf_scaffold"],
 }
-# conformal: calibrate on the training forest's OOB residuals, check on the scaffold test set
+# conformal: calibrate on a scaffold-held-out slice of train, check on the scaffold test set
 def calibrate(idx):
     """Fit on most of idx, hold out its rarest scaffolds as calibration, return conformal factor q."""
     a, c = scaffold_split([mols[i] for i in idx], test_frac=0.2)
