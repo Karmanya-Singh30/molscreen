@@ -1,0 +1,25 @@
+name: keep-awake
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: pip install playwright && playwright install --with-deps chromium
+      - name: Open the app in a browser (a plain HTTP ping does not count as traffic)
+        run: |
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          URL = "https://molscreen-nexora.streamlit.app/"
+          with sync_playwright() as p:
+              b = p.chromium.launch(); pg = b.new_page()
+              pg.goto(URL, timeout=60000)
+              wake = pg.get_by_text("Yes, get this app back up")
+              if wake.count():
+                  wake.first.click(); print("was asleep, woke it")
+              pg.get_by_text("MolScreen").first.wait_for(timeout=120000)
+              print("app is up"); b.close()
+          PY
