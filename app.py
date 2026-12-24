@@ -15,6 +15,12 @@ def bundle():
     return load()
 
 
+@st.cache_data(show_spinner=False)
+def cached_predict(smiles, _bundle):
+    from src.predict import predict
+    return predict(smiles, _bundle)
+
+
 @st.cache_data
 def results():
     return json.loads((ROOT / "reports" / "results.json").read_text())
@@ -41,20 +47,24 @@ with tab_p:
         if c.button(name, width="stretch"):
             st.session_state.smiles = smi
     st.text_input("SMILES", key="smiles", help="e.g. CCO for ethanol")
-    out = bundle_out = None
-    if st.session_state.smiles.strip():
-        from src.predict import predict
-        out = predict(st.session_state.smiles, bundle())
-        st.session_state.out = out
-    if out is None:
+    out = None
+    if not st.session_state.smiles.strip():
         st.info("Enter a SMILES string above, or pick an example.")
-    elif "error" in out:
-        st.error(out["error"])
     else:
+        try:
+            out = cached_predict(st.session_state.smiles, bundle())
+        except Exception:
+            st.error("Something went wrong analysing this molecule. Try a simpler SMILES.")
+    st.session_state.out = out
+    if out is not None and "error" in out:
+        st.error(out["error"])
+    elif out is not None:
         c1, c2 = st.columns([1, 2])
         c1.image(img(out["smiles"], (240, 200)))
         c2.metric("Predicted log solubility (log mol/L)", f"{out['logS']:.2f}")
         c2.write(f"90% interval **{out['logS_lo']:.2f} to {out['logS_hi']:.2f}** · {out['solubility_class']}")
+        for warning in out.get("warnings", []):
+            st.warning(warning)
         if out["esol_outside"]:
             st.warning(f"Outside the applicability domain: the closest training molecule has Tanimoto "
                        f"{out['esol_similarity']:.2f} (flag below {out['esol_threshold']:.2f}). "
