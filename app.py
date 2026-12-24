@@ -169,6 +169,14 @@ with tab_v:
     st.dataframe(pd.DataFrame(rows).round(3), hide_index=True, width="stretch")
     st.write(f"Same forest on a **random** split would report RMSE {e['rf_random']['rmse']:.2f} / R2 {e['rf_random']['r2']:.2f}, "
              f"an inflated result: {e['scaffold_overlap_random']:.0%} of random-test scaffolds also appear in training.")
+    cvp = ROOT / "reports" / "cv.json"
+    if cvp.exists():
+        cv = json.loads(cvp.read_text())
+        lo, hi = cv["single_split_rmse_ci95"]
+        st.write(f"**Is one split enough?** The headline RMSE {cv['single_split_rmse']:.2f} has a bootstrap 95% CI of {lo:.2f} to {hi:.2f} "
+                 f"(only {cv['n_test']} test molecules). Over **{cv['k']}-fold scaffold CV** the forest scores RMSE "
+                 f"**{cv['scaffold_cv_mean']:.2f} ± {cv['scaffold_cv_std']:.2f}**, versus {cv['random_cv_mean']:.2f} ± {cv['random_cv_std']:.2f} "
+                 f"under {cv['k']}-fold random CV. The gap is the leakage the scaffold split removes. (Different fold assignment from the headline split, so the means differ slightly.)")
     st.subheader("Feature ablation (scaffold split)")
     st.dataframe(pd.DataFrame([{"Features": k, **v} for k, v in e["ablation_scaffold"].items()]).round(3), hide_index=True, width="stretch")
     st.subheader("Toxicity (Tox21, mean over 12 assays)")

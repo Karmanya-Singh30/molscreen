@@ -34,6 +34,8 @@ A random train/test split puts near-copies of test molecules in training, which 
 | Baseline: train mean | 2.24 | -0.21 |
 | _Same forest, random split (inflated)_ | _0.70_ | _0.90_ |
 
+Spread check (`scripts/cv_esol.py`, `reports/cv.json`): 5-fold scaffold CV RMSE 0.83 ± 0.09 versus 5-fold random CV 0.64 ± 0.06; the headline 0.92 has a bootstrap 95% CI of 0.83 to 1.02 on 226 test molecules.
+
 Ablation (scaffold): ECFP only R2 0.31, descriptors only 0.79, both 0.80. Descriptors do almost all the work.
 
 **Tox21, mean over 12 assays, 6,258 train / 1,564 test**
