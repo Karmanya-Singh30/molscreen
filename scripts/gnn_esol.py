@@ -17,40 +17,19 @@ from rdkit import Chem
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src import models as M  # noqa: E402
+from src import gnn as G  # noqa: E402
 from src.features import descriptors, featurize  # noqa: E402
 from src.splits import scaffold_split  # noqa: E402
 from src.standardize import standardize  # noqa: E402
 
 torch.set_num_threads(8)
 SEEDS, MAX_EP, H, L = [0, 1, 2, 3, 4], 150, 128, 4
-ELEMS = ["C", "N", "O", "S", "F", "Cl", "Br", "I", "P"]
-HYB = [Chem.HybridizationType.SP, Chem.HybridizationType.SP2, Chem.HybridizationType.SP3]
-
-
-def onehot(v, choices):
-    return [float(v == c) for c in choices] + [float(v not in choices)]
-
-
-def atom_f(a):
-    return (onehot(a.GetSymbol(), ELEMS) + onehot(a.GetDegree(), [1, 2, 3, 4]) + onehot(a.GetFormalCharge(), [-1, 0, 1])
-            + onehot(a.GetTotalNumHs(), [0, 1, 2, 3]) + onehot(a.GetHybridization(), HYB)
-            + [float(a.GetIsAromatic()), float(a.IsInRing())])
-
-
-def bond_f(b):
-    t = b.GetBondType()
-    return [float(t == Chem.BondType.SINGLE), float(t == Chem.BondType.DOUBLE), float(t == Chem.BondType.TRIPLE),
-            float(t == Chem.BondType.AROMATIC), float(b.GetIsConjugated()), float(b.IsInRing())]
+from src.gnn import atom_f, bond_f  # noqa: E402,F401  (same featurizers the app uses)
 
 
 def graph(m):
-    x = torch.tensor([atom_f(a) for a in m.GetAtoms()])
-    src, dst, ea = [], [], []
-    for b in m.GetBonds():
-        i, j, f = b.GetBeginAtomIdx(), b.GetEndAtomIdx(), bond_f(b)
-        src += [i, j]; dst += [j, i]; ea += [f, f]
-    ei = torch.tensor([src, dst], dtype=torch.long) if src else torch.zeros(2, 0, dtype=torch.long)
-    return x, ei, torch.tensor(ea).reshape(-1, 6)
+    x, ei, ea = G.graph(m)
+    return torch.tensor(x), torch.tensor(ei), torch.tensor(ea)
 
 
 def batch(gs, idx, d):

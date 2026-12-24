@@ -168,6 +168,9 @@ with tab_v:
     st.image(str(ROOT / "reports" / "trap.png"))
     st.subheader("Solubility (ESOL, RMSE in log mol/L, lower is better)")
     rows = [{"Model": "Random forest (ECFP + descriptors)", "RMSE": e["rf_scaffold"]["rmse"], "R2": e["rf_scaffold"]["r2"]}]
+    en = e.get("ensemble")
+    if en:
+        rows.insert(0, {"Model": "Forest + graph-network ensemble (shipped)", "RMSE": en["ensemble_scaffold"]["rmse"], "R2": en["ensemble_scaffold"]["r2"]})
     rows += [{"Model": f"Baseline: {k}", "RMSE": v["rmse"], "R2": v["r2"]} for k, v in e["baselines_scaffold"].items()]
     st.dataframe(pd.DataFrame(rows).round(3), hide_index=True, width="stretch")
     st.write(f"Same forest on a **random** split would report RMSE {e['rf_random']['rmse']:.2f} / R2 {e['rf_random']['r2']:.2f}, "
@@ -195,7 +198,10 @@ with tab_v:
     st.subheader("Does the uncertainty mean anything?")
     st.write(f"Nominal 90% intervals cover **{u['coverage90_conformal']:.0%}** of scaffold-test molecules after calibration "
              f"(**{u['coverage90_raw_tree_spread']:.0%}** from raw tree spread alone). The calibrated intervals are wide: "
-             f"average half-width {u['mean_halfwidth_conformal']:.2f} log units.")
+             f"average half-width {u['mean_halfwidth_conformal']:.2f} log units (forest alone).")
+    if en:
+        st.write(f"For the shipped ensemble the factor is recalibrated the same way: coverage **{en['coverage90_conformal']:.0%}**, "
+                 f"average half-width {en['mean_halfwidth_conformal']:.2f}.")
 
 with tab_m:
     r = results()
@@ -204,13 +210,13 @@ with tab_m:
 
 **Data.** ESOL / Delaney ({r['esol']['n']} molecules, measured log S) and Tox21 ({r['tox21']['n']} molecules, 12 assays, many labels missing; missing labels are masked per assay, never set to 0). Downloaded at setup, not stored in the repo.
 
-**Models.** Random forests on ECFP4 (2048 bits) plus RDKit 2D descriptors. Solubility: 300-tree regressor. Toxicity: one 100-tree classifier per assay, balanced class weights.
+**Models.** Random forests on ECFP4 (2048 bits) plus RDKit 2D descriptors. Solubility: the mean of a 300-tree forest and an ensemble of 5 small graph neural networks (message passing over atoms and bonds, plus RDKit descriptors; run in plain numpy, weights in `artifacts/gnn.npz`). Toxicity: one 100-tree classifier per assay, balanced class weights.
 
-**Which model is live?** Reported metrics are from models trained on the scaffold-train split only. The deployed models use the same recipe refit on all molecules, so they have no held-out score of their own.
+**Which model is live?** Reported metrics are from models trained on the scaffold-train split only. The deployed models use the same recipe refit on all molecules, so they have no held-out score of their own. The ensemble was chosen after seeing test scores for four candidate variants, so its RMSE is mildly optimistic; the forest-vs-ensemble gap is also within the bootstrap CI of the single split. Cross-validation numbers on the Validation tab are for the forest alone.
 
 **The trap.** A random split lets near-copies of test molecules sit in training and inflates every score. Evaluation uses a Murcko-scaffold split instead (largest scaffold groups fill train first, leftover rarer scaffolds go to test). The ESOL file also ships Delaney's own *prediction* column; it is never used as a feature, only as a baseline.
 
-**Uncertainty.** Spread of the individual trees, scaled by a conformal factor calibrated on a scaffold-held-out slice of the training data. The same spread is shown as "model disagreement" for toxicity. It is one forest, not an ensemble of independently trained models.
+**Uncertainty.** Spread of the individual trees, scaled by a conformal factor calibrated on a scaffold-held-out slice of the training data. The same spread is shown as "model disagreement" for toxicity. For solubility the interval is centred on the ensemble mean and its width still scales with the forest's tree spread (the networks are not used for spread), recalibrated for the ensemble.
 
 **Applicability domain.** Flag when the nearest training molecule has Tanimoto below {r['esol']['domain']['threshold']:.2f} (solubility) / {r['tox21']['domain']['threshold']:.2f} (toxicity). On the scaffold test set no similarity bin had error above 1.5x overall, so these thresholds are the 10th percentile of how similar training molecules are to each other, a heuristic and not a measured error cliff.
 

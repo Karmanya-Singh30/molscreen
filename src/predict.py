@@ -5,7 +5,7 @@ import joblib
 import numpy as np
 from rdkit import DataStructs
 
-from . import domain, models as M, uncertainty as U
+from . import domain, gnn, models as M, uncertainty as U
 from .druglike import druglike
 from .features import DESC_NAMES, featurize, fingerprint
 from .standardize import standardize, canonical, fragment_count
@@ -21,6 +21,7 @@ def load():
     for art in (esol, tox):
         if art.get("desc_names") != DESC_NAMES:
             raise RuntimeError("Model artifacts were trained with a different RDKit descriptor list; retrain with scripts/train_all.py")
+    esol["gnn"] = gnn.load_nets(ART / "gnn.npz") if esol.get("ensemble") else None
     esol["fps"] = [fingerprint(Chem.MolFromSmiles(s)) for s in esol["smiles"]]
     tox["fps"] = [fingerprint(Chem.MolFromSmiles(s)) for s in tox["smiles"]]
     mols = [Chem.MolFromSmiles(s) for s in esol["smiles"]]
@@ -36,6 +37,12 @@ def predict(smiles, bundle):
     e, t = bundle["esol"], bundle["tox"]
     x = featurize(mol, "both").reshape(1, -1)
     mu, sd = M.tree_spread(e["rf"], x)
+    rf_logS = float(mu[0])
+    gnn_logS = None
+    if e["gnn"]:  # ensemble: mean of forest and graph nets; interval width still scales with the forest's tree spread
+        nets, g_mu, g_sd = e["gnn"]
+        gnn_logS = gnn.predict(nets, mol, g_mu, g_sd)
+        mu = (mu + gnn_logS) / 2
     lo, hi = U.interval(mu, sd, e["q"])
     fp = fingerprint(mol)
     idx, sims, best = domain.nearest(fp, e["fps"], k=3)
@@ -61,7 +68,7 @@ def predict(smiles, bundle):
     if h < 3:
         warnings.append("Very small molecule or single atom; the models were trained on drug-like organics.")
     out = {"smiles": canonical(mol), "mol": mol,
-            "logS": float(mu[0]), "logS_lo": float(lo[0]), "logS_hi": float(hi[0]),
+            "logS": float(mu[0]), "logS_rf": rf_logS, "logS_gnn": gnn_logS, "logS_lo": float(lo[0]), "logS_hi": float(hi[0]),
             "solubility_class": "soluble" if mu[0] > -2 else "moderately soluble" if mu[0] > -4 else "poorly soluble",
             "esol_similarity": best, "esol_outside": best < e["threshold"], "esol_threshold": e["threshold"],
             "tox_similarity": t_best, "tox_outside": t_best < t["threshold"], "tox_threshold": t["threshold"],

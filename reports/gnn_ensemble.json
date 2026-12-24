@@ -1,0 +1,16 @@
+{
+  "epochs": 39,
+  "n_test": 226,
+  "ensemble_scaffold": {
+    "rmse": 0.8585993736614421,
+    "r2": 0.8222228387614258
+  },
+  "rf_scaffold": {
+    "rmse": 0.9206643895612971,
+    "r2": 0.7955921721741521
+  },
+  "q": 1.814613181340438,
+  "coverage90_conformal": 0.915929203539823,
+  "mean_halfwidth_conformal": 1.5527101096008091,
+  "numpy_vs_torch_max_abs_diff": 1.1444091789769573e-06
+}

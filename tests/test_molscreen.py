@@ -128,3 +128,22 @@ def test_fast_forest_many_rows_chunked():
     rf = b["esol"]["rf"]
     a, f = M.tree_spread_slow(rf, x), M.tree_spread(rf, x)
     assert np.allclose(a[0], f[0], atol=1e-9) and np.allclose(a[1], f[1], atol=1e-9)
+
+
+def test_gnn_ensemble_shipped_and_sane():
+    from src import predict as P
+    b = P.load()
+    assert b["esol"]["gnn"] is not None
+    o = P.predict("CC(=O)Oc1ccccc1C(=O)O", b)
+    assert abs(o["logS"] - (o["logS_rf"] + o["logS_gnn"]) / 2) < 1e-9
+    assert abs(o["logS_gnn"] - o["logS_rf"]) < 2          # the two models broadly agree on a known drug
+    assert o["logS_lo"] < o["logS"] < o["logS_hi"]
+
+
+def test_numpy_gnn_is_deterministic_and_finite():
+    from src import gnn, predict as P
+    from src.standardize import standardize
+    nets, mu, sd = P.load()["esol"]["gnn"]
+    m, _ = standardize("c1ccccc1O")
+    a, c = gnn.predict(nets, m, mu, sd), gnn.predict(nets, m, mu, sd)
+    assert a == c and -8 < a < 2
