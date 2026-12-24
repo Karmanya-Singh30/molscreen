@@ -92,3 +92,15 @@ def test_warning_unseen_element(bundle):
 def test_warning_tiny(bundle):
     r = _warn(bundle, "CO")
     assert any("Very small molecule" in w for w in r["warnings"])
+
+
+def test_fast_forest_matches_sklearn():
+    from src import models as M
+    from src.predict import load
+    b = load()
+    m = mol("CC(=O)Oc1ccccc1C(=O)O")
+    x = featurize(m, "both")[None, :]
+    forests = [b["esol"]["rf"]] + list(b["tox"]["models"].values())[:3]
+    for rf in forests:
+        a, f = M.tree_spread_slow(rf, x), M.tree_spread(rf, x)
+        assert np.allclose(a[0], f[0], atol=1e-9) and np.allclose(a[1], f[1], atol=1e-9)
