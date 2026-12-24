@@ -1,15 +1,38 @@
 # MolScreen
 
-Paste a SMILES string, get: predicted aqueous solubility with a calibrated interval, 12 Tox21 assay probabilities with a "model disagreement" flag, Lipinski + Veber checks, the 3 nearest training molecules, and a warning when the molecule is unlike the training data. Built for Nexora AI Lab Round 1, problem B2.
+**Paste a molecule, get its solubility, toxicity risks and drug-likeness, with an honest warning when the model is out of its depth.**
 
-**Live app:** https://molscreen-nexora.streamlit.app · Model Card is the last tab in the app.
+[![tests](https://github.com/Karmanya-Singh30/molscreen/actions/workflows/tests.yml/badge.svg)](https://github.com/Karmanya-Singh30/molscreen/actions/workflows/tests.yml) ![python](https://img.shields.io/badge/python-3.12-blue) ![eval](https://img.shields.io/badge/eval-scaffold%20split-green)
 
-**In one minute**
+Give it a SMILES string and it returns predicted aqueous solubility with a calibrated 90% interval, 12 Tox21 assay probabilities with a "model disagreement" flag, Lipinski and Veber checks, the 3 nearest training molecules, and a warning when the molecule is unlike the training data. Built for Nexora AI Lab Round 1, problem B2.
+
+**Live app:** https://molscreen-nexora.streamlit.app (no login; free host, cold start about 23 s when last measured) · **Model Card:** last tab in the app · **Eval table:** [Measured results](#measured-results)
+
+![MolScreen predicting aspirin: logS -1.88, 90% interval -3.15 to -0.62, inside the applicability domain, then the 12 Tox21 assays](docs/screenshot.png)
+
+> Research demo, not for medical or regulatory decisions. Trained on two small public datasets (ESOL 1,128 molecules, Tox21 7,822).
+
+## In one minute
+
 - **Trap:** random splits leak scaffolds (84% of test molecules share one with training). Everything here is scored on a Murcko-scaffold hold-out.
 - **Result:** solubility RMSE 0.86 log units (forest + 5 small graph networks, mean) vs 1.12 for Delaney's own equation; Tox21 mean ROC-AUC 0.78 vs 0.72 for the best baseline.
-- **Caveats up front:** the ensemble variant was picked after seeing test scores, and its gain over the forest alone (0.92) is inside the bootstrap CI. Details in [What failed](#what-failed).
+- **Caveats up front:** the ensemble variant was picked after seeing test scores, and its gain over the forest alone (0.92) is inside the bootstrap CI. See [What failed](#what-failed).
 
-## Run it (3 commands)
+## Try it
+
+Open the live app, press **Aspirin**, or paste any SMILES.
+
+## What it does
+
+| Tab | What you get |
+|---|---|
+| Predict | logS with 90% interval, 12 Tox21 probabilities with disagreement flag, Lipinski + Veber, domain and input warnings |
+| Batch | up to 200 SMILES (pasted or CSV) scored at once, results as a CSV download |
+| Evidence | the 3 most similar ESOL molecules with their measured solubility |
+| Evaluation | the held-out tables, ablation, the random-vs-scaffold gap, whether the interval means anything |
+| Model Card | data, training, intended use, known failures, limits |
+
+## Commands
 
 ```
 pip install -r requirements.txt
@@ -36,7 +59,9 @@ A random train/test split puts near-copies of test molecules in training, which 
 - Tox21 has many missing labels. They are masked per assay, never filled with 0.
 - One shared scaffold split across all 12 assays; classifier scores use `predict_proba[:,1]`.
 
-## Results (scaffold hold-out, seed 0)
+## Measured results
+
+Scaffold hold-out, seed 0.
 
 **Solubility (ESOL), 902 train / 226 test**
 
@@ -66,6 +91,16 @@ Per-assay numbers are in the app's Evaluation tab and `reports/results.json`. Bo
 
 **Uncertainty check.** Shipped ensemble intervals (ensemble mean ± recalibrated factor × forest tree spread) cover 92% of scaffold-test molecules at nominal 90%, mean half-width 1.55 log units (`reports/gnn_ensemble.json`). Forest alone: 94% coverage (88% from raw tree spread), half-width 1.8. Still wide.
 
+## Has it been tried?
+
+Tried:
+- 17 pytest tests, run by GitHub Actions on every push.
+- Scaffold-split evaluation against baselines, bootstrap CIs, 5-fold scaffold CV (forest), interval coverage on the held-out set.
+- The live app on desktop width, and at 375 px mobile width before the ensemble was added; cold start about 23 s measured before the ensemble.
+- Numpy GNN inference against torch on all 1,128 ESOL molecules (max abs difference 1e-6).
+
+Not tried: a real phone, a clean-clone install on a second machine, memory use under heavy batch load on the free host, cross-validation and applicability-domain threshold for the ensemble, anyone other than the author using it.
+
 ## What failed
 
 - **First conformal calibration undercovered.** Calibrating on out-of-bag residuals gave only 86% coverage for a nominal 90% on the scaffold test set (OOB residuals look like random-split residuals, so they are too optimistic). Fixed by calibrating on a scaffold-held-out slice of the training data; the price is wider intervals.
@@ -79,6 +114,9 @@ Per-assay numbers are in the app's Evaluation tab and `reports/results.json`. Bo
   - **Numpy inference:** the app runs the networks in numpy (`src/gnn.py`), checked against torch (max abs difference 1e-6 on all 1,128 molecules), so `requirements.txt` has no torch.
   - **Not redone for the ensemble:** cross-validation (`reports/cv.json`), the Tox21 CI and the applicability-domain threshold are forest-only.
 - **Hyperparameter tuning did not pay.** Tuned on train only (scaffold-grouped inner CV; `scripts/tune_esol.py`, `scripts/tune_tox21.py`). ESOL `max_features=0.6` gave inner-CV RMSE 0.775 vs 0.784 and test 0.907 vs 0.921; Tox21 300 trees gave inner mean AUC 0.785 vs 0.781. Both gains are inside the bootstrap CIs, so the shipped models stay at the simple settings and the headline numbers were not tuned on test.
+
+## Limits
+
 - **Tox21 probabilities are not calibrated** (balanced class weights); use them to rank, not as risk percentages. Disagreement is spread across trees of one forest, not independent models.
 - **Deployed model differs from the evaluated one:** metrics come from models trained on the scaffold-train split; the app ships the same recipe refit on all molecules (more data, no held-out score of its own). Neighbours shown are drawn from all dataset molecules.
 - Descriptor values that RDKit cannot compute are set to 0 and clipped at ±1e6 (features only, not labels).
@@ -90,8 +128,14 @@ Per-assay numbers are in the app's Evaluation tab and `reports/results.json`. Bo
 
 Claude (Anthropic) was used throughout: planning, writing the code in `src/`, `scripts/` and `app.py`, writing tests, and drafting this README. A free open-weights coding model was tried for the data download script; its output was rejected and rewritten. I ran the pipeline, checked the numbers above against `reports/results.json`, and reviewed the code and claims. Design choices (scaffold split, baselines, what counts as a failure) were checked against the red-flag list: R2 above 0.92, Tox21 AUC above 0.90, PR-AUC below prevalence, scaffold overlap, interval undercoverage. None triggered.
 
-## Layout
+## Project layout
 
-`src/` standardize, features, splits, models, gnn (numpy inference), uncertainty, domain, druglike, predict · `scripts/` download, train (`train_all.py`, `train_gnn.py`), evaluation (CV, bootstrap CI, split sensitivity, tuning, GNN experiment) · `app.py` Streamlit UI · `reports/` JSON results + trap.png · `artifacts/` trained models (`esol.joblib`, `tox21.joblib`, `gnn.npz`) · `tests/` (17).
+`src/` standardize, features, splits, models, gnn (numpy inference), uncertainty, domain, druglike, predict · `scripts/` download, train (`train_all.py`, `train_gnn.py`), evaluation (CV, bootstrap CI, split sensitivity, tuning, GNN experiment) · `app.py` Streamlit UI · `reports/` JSON results + trap.png · `artifacts/` trained models (`esol.joblib`, `tox21.joblib`, `gnn.npz`) · `tests/` (17) · `docs/` screenshot.
 
-Research demo, not for medical or regulatory decisions.
+## Docs
+
+Model Card tab in the app; every number in this README comes from `reports/*.json`.
+
+## Author
+
+Karmanya Singh ([Karmanya-Singh30](https://github.com/Karmanya-Singh30)).
