@@ -6,7 +6,7 @@
 
 Give it a SMILES string and it returns predicted aqueous solubility with a calibrated 90% interval, 12 Tox21 assay probabilities with a "model disagreement" flag, Lipinski and Veber checks, the 3 nearest training molecules, and a warning when the molecule is unlike the training data. Built for Nexora AI Lab Round 1, problem B2.
 
-**Live app:** https://molscreen-nexora.streamlit.app (no login; free host, cold start about 23 s when last measured) · **Model Card:** last tab in the app · **Eval table:** [Measured results](#measured-results)
+**Live app:** https://molscreen-nexora.streamlit.app (no login; free host, so the first load after idle can be slow) · **Model Card:** last tab in the app · **Eval table:** [Measured results](#measured-results)
 
 ![MolScreen predicting aspirin: logS -1.88, 90% interval -3.15 to -0.62, inside the applicability domain, then the 12 Tox21 assays](docs/screenshot.png)
 
@@ -96,7 +96,7 @@ Per-assay numbers are in the app's Evaluation tab and `reports/results.json`. Bo
 Tried:
 - 17 pytest tests, run by GitHub Actions on every push.
 - Scaffold-split evaluation against baselines, bootstrap CIs, 5-fold scaffold CV (forest), interval coverage on the held-out set.
-- The live app on desktop width, and at 375 px mobile width before the ensemble was added; cold start about 23 s measured before the ensemble.
+- The app at desktop width, and at 375 px mobile width (checked on the pre-ensemble build, in a desktop browser at that width). Local first-page load about 4 s.
 - Numpy GNN inference against torch on all 1,128 ESOL molecules (max abs difference 1e-6).
 
 Not tried: a real phone, a clean-clone install on a second machine, memory use under heavy batch load on the free host, cross-validation and applicability-domain threshold for the ensemble, anyone other than the author using it.
