@@ -1,0 +1,55 @@
+import numpy as np
+import pytest
+
+from src.druglike import druglike
+from src.features import featurize
+from src.splits import scaffold, scaffold_overlap, scaffold_split
+from src.standardize import standardize
+from src.uncertainty import conformal_factor
+
+
+def mol(s):
+    m, err = standardize(s)
+    assert err is None
+    return m
+
+
+def test_bad_smiles_gives_readable_error():
+    for s in ["xx", "", "   ", "C" * 600]:
+        m, err = standardize(s)
+        assert m is None and isinstance(err, str) and err
+
+
+def test_salt_keeps_largest_fragment():
+    assert standardize("CC(=O)[O-].[Na+]")[0].GetNumHeavyAtoms() == 4
+
+
+def test_aspirin_is_druglike():
+    d = druglike(mol("CC(=O)Oc1ccccc1C(=O)O"))
+    assert d["lipinski_violations"] == 0 and d["veber_pass"]
+
+
+def test_big_greasy_molecule_flagged():
+    assert druglike(mol("C" * 40))["lipinski_violations"] >= 1
+
+
+def test_scaffold_split_has_no_scaffold_leak():
+    smiles = ["c1ccccc1C", "c1ccccc1CC", "c1ccccc1O", "C1CCCCC1C", "C1CCCCC1N", "c1ccc2ccccc2c1",
+              "c1ccc2ccccc2c1C", "C1CCNCC1", "C1CCNCC1C", "CCO"] * 3
+    ms = [mol(s) for s in smiles]
+    tr, te = scaffold_split(ms, test_frac=0.3)
+    assert len(te) > 0 and set(tr).isdisjoint(te)
+    assert {scaffold(ms[i]) for i in tr}.isdisjoint({scaffold(ms[i]) for i in te})
+    assert scaffold_overlap(ms, tr, te) == 0.0
+
+
+def test_features_finite():
+    x = featurize(mol("CCO"), "both")
+    assert np.isfinite(x).all()
+
+
+def test_conformal_factor_scales_with_error():
+    y = np.zeros(200)
+    q1 = conformal_factor(y, y + 0.5, np.ones(200))
+    q2 = conformal_factor(y, y + 1.0, np.ones(200))
+    assert q2 > q1 > 0
