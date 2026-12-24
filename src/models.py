@@ -89,9 +89,10 @@ _FAST = {}
 
 def tree_spread(rf, X):
     """Per-tree predictions -> (mean, std). For classifiers, tree probability of class 1."""
-    ff = _FAST.get(id(rf))
-    if ff is None or ff[0] is not rf:
-        ff = _FAST[id(rf)] = (rf, FastForest(rf))
+    key = (id(rf), id(rf.estimators_), len(rf.estimators_))  # changes if the forest is refit in place
+    ff = _FAST.get(key)
+    if ff is None:
+        ff = _FAST[key] = (rf, FastForest(rf))
     P = ff[1].per_tree(X)
     return P.mean(0), P.std(0)
 

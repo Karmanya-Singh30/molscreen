@@ -104,3 +104,27 @@ def test_fast_forest_matches_sklearn():
     for rf in forests:
         a, f = M.tree_spread_slow(rf, x), M.tree_spread(rf, x)
         assert np.allclose(a[0], f[0], atol=1e-9) and np.allclose(a[1], f[1], atol=1e-9)
+
+
+def test_example_smiles_parse_and_predict():
+    import ast
+    from pathlib import Path
+    from src.predict import load, predict
+    src = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
+    ns = {}
+    exec(src[src.index("EXAMPLES = {"):src.index('if "smiles" not in')], ns)
+    b = load()
+    for d in (ns["EXAMPLES"], ns["MORE_EXAMPLES"]):
+        for name, s in d.items():
+            assert "error" not in predict(s, b), name
+
+
+def test_fast_forest_many_rows_chunked():
+    from src import models as M
+    from src.predict import load
+    b = load()
+    rng = np.random.RandomState(0)
+    x = featurize(mol("CCO"), "both")[None, :] + rng.rand(2600, featurize(mol("CCO"), "both").shape[0]) * 0.01
+    rf = b["esol"]["rf"]
+    a, f = M.tree_spread_slow(rf, x), M.tree_spread(rf, x)
+    assert np.allclose(a[0], f[0], atol=1e-9) and np.allclose(a[1], f[1], atol=1e-9)

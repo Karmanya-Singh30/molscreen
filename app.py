@@ -40,15 +40,15 @@ EXAMPLES = {"Aspirin": "CC(=O)Oc1ccccc1C(=O)O", "Caffeine": "Cn1cnc2c1c(=O)n(C)c
             "Ibuprofen": "CC(C)Cc1ccc(cc1)C(C)C(=O)O", "Cholesterol": "CC(C)CCCC(C)C1CCC2C1(CCC3C2CC=C4C3(CCC(C4)O)C)C"}
 # More examples, spanning very soluble to nearly insoluble, and benign to Tox21-active.
 MORE_EXAMPLES = {
-    "Ethanol (very soluble)": "CCO", "Glucose (very soluble)": "OCC1OC(O)C(O)C(O)C1O",
+    "Ethanol": "CCO", "Glucose": "OCC1OC(O)C(O)C(O)C1O",
     "Paracetamol": "CC(=O)Nc1ccc(O)cc1", "Nicotine": "CN1CCCC1c1cccnc1",
     "Naproxen": "COc1ccc2cc(C(C)C(=O)O)ccc2c1", "Diazepam": "CN1C(=O)CN=C(c2ccccc2)c2cc(Cl)ccc21",
     "Atenolol": "CC(C)NCC(O)COc1ccc(CC(N)=O)cc1", "Warfarin": "CC(=O)CC(c1ccccc1)c1c(O)c2ccccc2oc1=O",
-    "Benzene": "c1ccccc1", "Naphthalene (poorly soluble)": "c1ccc2ccccc2c1",
-    "Anthracene (poorly soluble)": "c1ccc2cc3ccccc3cc2c1", "Benzo[a]pyrene (toxic, insoluble)": "c1ccc2c(c1)cc1ccc3cccc4ccc2c1c34",
-    "DDT (insoluble, toxic)": "ClC(Cl)(Cl)C(c1ccc(Cl)cc1)c1ccc(Cl)cc1", "Bisphenol A (estrogenic)": "CC(C)(c1ccc(O)cc1)c1ccc(O)cc1",
+    "Benzene": "c1ccccc1", "Naphthalene": "c1ccc2ccccc2c1",
+    "Anthracene": "c1ccc2cc3ccccc3cc2c1", "Benzo[a]pyrene (insoluble)": "c1ccc2c(c1)cc1ccc3cccc4ccc2c1c34",
+    "DDT (insoluble)": "ClC(Cl)(Cl)C(c1ccc(Cl)cc1)c1ccc(Cl)cc1", "Bisphenol A": "CC(C)(c1ccc(O)cc1)c1ccc(O)cc1",
     "Tamoxifen": "CCC(=C(c1ccccc1)c1ccc(OCCN(C)C)cc1)c1ccccc1", "Testosterone": "CC12CCC3C(CCC4=CC(=O)CCC34C)C1CCC2O",
-    "Triclosan": "Oc1cc(Cl)ccc1Oc1ccc(Cl)cc1Cl", "Imatinib (large, outside domain)": "Cc1ccc(NC(=O)c2ccc(CN3CCN(C)CC3)cc2)cc1Nc1nccc(-c2cccnc2)n1",
+    "Triclosan": "Oc1cc(Cl)ccc1Oc1ccc(Cl)cc1Cl", "Imatinib (large drug)": "Cc1ccc(NC(=O)c2ccc(CN3CCN(C)CC3)cc2)cc1Nc1nccc(-c2cccnc2)n1",
 }
 if "smiles" not in st.session_state:
     st.session_state.smiles = "CC(=O)Oc1ccccc1C(=O)O"
@@ -112,7 +112,7 @@ with tab_b:
     smis = [x.strip() for x in txt.splitlines() if x.strip()]
     if up is not None:
         try:
-            dfu = pd.read_csv(up)
+            dfu = pd.read_csv(up, nrows=1000, dtype=str)
             col = next((c for c in dfu.columns if c.lower() in ("smiles", "smile", "canonical_smiles")), None)
             if col is None:
                 st.error("The CSV needs a column named smiles.")
@@ -132,11 +132,11 @@ with tab_b:
             except Exception:
                 o = {"error": "failed"}
             if "error" in o:
-                rows.append({"SMILES": sm[:60], "Status": o["error"]})
+                rows.append({"SMILES": sm, "Status": o["error"]})
                 continue
             hot = [t["assay"] for t in o["tox"] if t["prob"] >= 0.5]
             dl = o["druglike"]
-            rows.append({"SMILES": sm[:60], "Status": "outside domain" if o["esol_outside"] else "ok",
+            rows.append({"SMILES": sm, "Status": "outside domain" if o["esol_outside"] else "ok",
                          "logS": round(o["logS"], 2), "90% low": round(o["logS_lo"], 2), "90% high": round(o["logS_hi"], 2),
                          "Solubility": o["solubility_class"], "Tox21 assays P>=0.5": len(hot),
                          "Highest tox P": round(max(t["prob"] for t in o["tox"]), 2),
@@ -176,7 +176,7 @@ with tab_v:
         st.write(f"**Is one split enough?** The headline RMSE {cv['single_split_rmse']:.2f} has a bootstrap 95% CI of {lo:.2f} to {hi:.2f} "
                  f"(only {cv['n_test']} test molecules). Over **{cv['k']}-fold scaffold CV** the forest scores RMSE "
                  f"**{cv['scaffold_cv_mean']:.2f} ± {cv['scaffold_cv_std']:.2f}**, versus {cv['random_cv_mean']:.2f} ± {cv['random_cv_std']:.2f} "
-                 f"under {cv['k']}-fold random CV. The gap is the leakage the scaffold split removes. (Different fold assignment from the headline split, so the means differ slightly.)")
+                 f"under {cv['k']}-fold random CV. The gap to random CV is the leakage that scaffold grouping removes. Note the CV folds deal large scaffold groups across folds, while the headline split sends only rare scaffolds to test, so the headline split is the harder protocol and its RMSE is higher than the CV mean. Acyclic molecules share one empty scaffold, so they land together in one group.")
     st.subheader("Feature ablation (scaffold split)")
     st.dataframe(pd.DataFrame([{"Features": k, **v} for k, v in e["ablation_scaffold"].items()]).round(3), hide_index=True, width="stretch")
     st.subheader("Toxicity (Tox21, mean over 12 assays)")
